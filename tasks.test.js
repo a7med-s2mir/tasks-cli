@@ -1,0 +1,11 @@
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path');
+const T = require('./tasks');
+const fresh = () => ({ next: 1, tasks: [] });
+test('add assigns ids and defaults', () => { const db = fresh(); const t = T.add(db, 'Write report'); assert.strictEqual(t.id, 1); assert.strictEqual(t.priority, 'med'); });
+test('add validates', () => { const db = fresh(); assert.throws(() => T.add(db, '  ')); assert.throws(() => T.add(db, 'x', { priority: 'urgent' })); assert.throws(() => T.add(db, 'x', { due: '12/31' })); });
+test('done and double done', () => { const db = fresh(); T.add(db, 'a'); T.done(db, 1); assert.throws(() => T.done(db, 1)); });
+test('remove unknown id fails', () => assert.throws(() => T.remove(fresh(), 5)));
+test('sorted by priority then due date', () => { const db = fresh(); T.add(db, 'low', { priority: 'low' }); T.add(db, 'high late', { priority: 'high', due: '2026-12-20' }); T.add(db, 'high soon', { priority: 'high', due: '2026-12-01' }); assert.deepStrictEqual(T.list(db).map((t) => t.title), ['high soon', 'high late', 'low']); });
+test('overdue flag', () => { const db = fresh(); T.add(db, 'x', { due: '2026-01-01' }); assert.strictEqual(T.list(db, {}, '2026-02-01')[0].overdue, true); });
+test('done tasks hidden unless --all', () => { const db = fresh(); T.add(db, 'a'); T.done(db, 1); assert.strictEqual(T.list(db).length, 0); assert.strictEqual(T.list(db, { all: true }).length, 1); });
+test('cli persists to file', () => { const f = path.join(os.tmpdir(), 'tasks-test-' + process.pid + '.json'); try { fs.unlinkSync(f); } catch (e) {} T.run(['add', 'Buy', 'paper', '--priority', 'high'], f); assert.match(T.run(['list'], f), /Buy paper/); fs.unlinkSync(f); });
